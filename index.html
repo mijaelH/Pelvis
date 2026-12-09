@@ -1,0 +1,1070 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Laboratorio de Morfometría y Biomecánica Pélvica — VH_F / VH_M</title>
+  <style>
+    :root {
+      --bg-lab: #1b0e0e;
+      --bg-grid: rgba(125, 179, 212, 0.045);
+      --surface: rgba(33, 55, 59, 0.9);
+      --surface-2: rgba(27, 39, 52, 0.75);
+      --border: rgba(148, 197, 224, 0.16);
+      --border-strong: rgba(56, 189, 248, 0.45);
+      --text-main: #e6f0f7;
+      --text-muted: #ffffff;
+      --clinical-cyan: #38bdf8;
+      --clinical-teal: #2dd4bf;
+      --clinical-coral: #fb7185;
+    }
+
+    * { box-sizing: border-box; margin: 0; padding: 0; }
+
+    body {
+      background-color: var(--bg-lab);
+      background-image:
+        linear-gradient(to right, var(--bg-grid) 1px, transparent 1px),
+        linear-gradient(to bottom, var(--bg-grid) 1px, transparent 1px);
+      background-size: 28px 28px;
+      color: var(--text-main);
+      font-family: system-ui, -apple-system, Segoe UI, Roboto, sans-serif;
+      overflow: hidden;
+      user-select: none;
+    }
+
+    #canvas-wrap { position: fixed; inset: 0; }
+
+    #labels-layer {
+      position: fixed;
+      inset: 0;
+      pointer-events: none;
+      overflow: hidden;
+      z-index: 4;
+    }
+
+    .bone-label {
+      position: absolute;
+      transform: translate(-50%, -50%);
+      background: rgba(13, 20, 28, 0.86);
+      border: 1px solid rgba(56, 189, 248, 0.35);
+      color: #e6f0f7;
+      padding: 2px 7px;
+      border-radius: 5px;
+      font-size: 10.5px;
+      white-space: nowrap;
+      backdrop-filter: blur(4px);
+      transition: opacity 0.15s ease;
+    }
+
+    .bone-label.male { border-color: rgba(96, 165, 250, 0.45); }
+    .bone-label.active {
+      background: rgba(2, 132, 199, 0.92);
+      border-color: #bae6fd;
+      color: #ffffff;
+      font-weight: 600;
+      z-index: 6;
+    }
+
+    #topbar {
+      position: fixed;
+      top: 12px;
+      left: 50%;
+      transform: translateX(-50%);
+      display: flex;
+      align-items: center;
+      gap: 10px;
+      background: var(--surface);
+      backdrop-filter: blur(14px);
+      border: 1px solid var(--border);
+      border-radius: 10px;
+      padding: 7px 12px;
+      z-index: 12;
+      box-shadow: 0 10px 28px rgba(0, 0, 0, 0.38);
+    }
+
+    .lab-tag {
+      font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
+      font-size: 10.5px;
+      color: var(--clinical-teal);
+      background: rgba(45, 212, 191, 0.1);
+      border: 1px solid rgba(45, 212, 191, 0.28);
+      padding: 3px 7px;
+      border-radius: 5px;
+    }
+
+    .seg-group {
+      display: inline-flex;
+      background: rgba(9, 14, 20, 0.75);
+      border: 1px solid var(--border);
+      border-radius: 7px;
+      padding: 2px;
+      gap: 2px;
+    }
+
+    .seg-btn {
+      border: none;
+      background: transparent;
+      color: var(--text-muted);
+      padding: 5px 10px;
+      border-radius: 5px;
+      font-size: 11.5px;
+      font-weight: 500;
+      cursor: pointer;
+    }
+
+    .seg-btn.active {
+      background: rgba(56, 189, 248, 0.2);
+      color: #ffffff;
+      border: 1px solid rgba(56, 189, 248, 0.45);
+    }
+
+    .panel {
+      position: fixed;
+      background: var(--surface);
+      backdrop-filter: blur(14px);
+      border: 1px solid var(--border);
+      border-radius: 12px;
+      padding: 13px;
+      z-index: 10;
+      max-height: calc(100vh - 76px);
+      overflow-y: auto;
+    }
+
+    #left-panel { top: 62px; left: 12px; width: 312px; }
+    #right-panel { top: 62px; right: 12px; width: 318px; }
+
+    .sec {
+      border-top: 1px solid var(--border);
+      padding-top: 9px;
+      margin-top: 9px;
+    }
+
+    .sec:first-child { border-top: none; padding-top: 0; margin-top: 0; }
+
+    .sec.hidden { display: none; }
+
+    .sec-title {
+      font-size: 10.5px;
+      text-transform: uppercase;
+      letter-spacing: 0.07em;
+      color: var(--clinical-cyan);
+      font-weight: 600;
+      margin-bottom: 7px;
+    }
+
+    .row {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 8px;
+      margin-bottom: 7px;
+      font-size: 12px;
+    }
+
+    .mono-val {
+      font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
+      font-size: 11px;
+      color: var(--clinical-teal);
+      min-width: 48px;
+      text-align: right;
+    }
+
+    input[type="range"] { width: 122px; accent-color: var(--clinical-cyan); cursor: pointer; }
+    input[type="checkbox"] { accent-color: var(--clinical-cyan); cursor: pointer; }
+
+    select, button.ctrl-btn {
+      background: var(--surface-2);
+      color: var(--text-main);
+      border: 1px solid var(--border);
+      border-radius: 6px;
+      padding: 5px 8px;
+      font-size: 11.5px;
+      cursor: pointer;
+    }
+
+    select option { background: #131c26; color: var(--text-main); }
+    select:hover, button.ctrl-btn:hover { background: rgba(56, 189, 248, 0.14); border-color: var(--border-strong); }
+
+    button.ctrl-btn.primary {
+      background: rgba(45, 212, 191, 0.16);
+      border-color: rgba(45, 212, 191, 0.45);
+      color: #ccfbf1;
+      font-weight: 600;
+    }
+
+    button.ctrl-btn.accent {
+      background: rgba(251, 191, 36, 0.15);
+      border-color: rgba(251, 191, 36, 0.45);
+      color: #fef3c7;
+      font-weight: 600;
+    }
+
+    .btn-grid {
+      display: grid;
+      grid-template-columns: repeat(2, 1fr);
+      gap: 6px;
+      margin-bottom: 6px;
+    }
+
+    #parts-list { max-height: 170px; overflow-y: auto; padding-right: 3px; }
+
+    .part-item {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 6px;
+      padding: 4px 6px;
+      border-radius: 6px;
+      font-size: 11px;
+    }
+
+    .part-item:hover { background: rgba(255, 255, 255, 0.05); }
+    .part-item.selected { background: rgba(56, 189, 248, 0.18); outline: 1px solid rgba(56, 189, 248, 0.45); }
+
+    .part-left {
+      display: flex;
+      align-items: center;
+      gap: 6px;
+      overflow: hidden;
+      text-overflow: ellipsis;
+      white-space: nowrap;
+      cursor: pointer;
+      flex: 1;
+    }
+
+    .sex-dot { width: 7px; height: 7px; border-radius: 50%; flex-shrink: 0; }
+    .solo-btn { padding: 2px 6px; font-size: 10px; border-radius: 4px; }
+
+    .metric-table {
+      width: 100%;
+      border-collapse: collapse;
+      font-size: 11px;
+      margin-top: 4px;
+    }
+
+    .metric-table th, .metric-table td {
+      padding: 4px 5px;
+      border-bottom: 1px solid rgba(148, 197, 224, 0.1);
+      text-align: left;
+    }
+
+    .metric-table th { color: var(--text-muted); font-size: 10px; text-transform: uppercase; }
+    .metric-table td.num { font-family: ui-monospace, SFMono-Regular, Menlo, monospace; text-align: right; }
+
+    .kv-box {
+      font-size: 11.5px;
+      line-height: 1.5;
+      color: var(--text-muted);
+      background: rgba(9, 14, 20, 0.55);
+      border: 1px solid rgba(148, 197, 224, 0.1);
+      border-radius: 8px;
+      padding: 8px 10px;
+    }
+
+    .kv-box strong { color: var(--text-main); }
+
+    .status-pill {
+      display: inline-block;
+      font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
+      font-size: 10px;
+      padding: 2px 7px;
+      border-radius: 999px;
+      background: rgba(56, 189, 248, 0.14);
+      color: var(--clinical-cyan);
+      border: 1px solid rgba(56, 189, 248, 0.35);
+      margin-bottom: 6px;
+    }
+
+    #lab-log {
+      margin-top: 8px;
+      font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
+      font-size: 10.5px;
+      color: var(--clinical-teal);
+      line-height: 1.4;
+    }
+
+    #lab-log.error { color: var(--clinical-coral); }
+  </style>
+  <script type="importmap">
+    {
+      "imports": {
+        "three": "https://cdn.jsdelivr.net/npm/three@0.170.0/build/three.module.js",
+        "three/addons/": "https://cdn.jsdelivr.net/npm/three@0.170.0/examples/jsm/"
+      }
+    }
+  </script>
+</head>
+<body>
+  <div id="canvas-wrap"></div>
+  <div id="labels-layer"></div>
+
+  <div id="topbar">
+    <span class="lab-tag">PELVIS</span>
+    <div class="seg-group">
+      <button class="seg-btn active" data-model-mode="female">Femenina</button>
+      <button class="seg-btn" data-model-mode="male">Masculina</button>
+      <button class="seg-btn" data-model-mode="compare">Comparativa F vs M</button>
+    </div>
+    <button class="ctrl-btn accent" id="btn-dimorphism">Resaltar dimorfismo: OFF</button>
+  </div>
+
+  <div id="left-panel" class="panel">
+    <div class="sec">
+      <div class="sec-title">Cámaras</div>
+      <div class="row">
+        <label for="manual-files">Cargar .glb manual</label>
+        <input type="file" id="manual-files" accept=".glb" multiple style="width:140px;font-size:10.5px;" />
+      </div>
+      <div class="btn-grid">
+        <button class="ctrl-btn" id="btn-reset-cam">Centrar escena</button>
+        <button class="ctrl-btn" id="btn-show-all">Mostrar todo</button>
+        <button class="ctrl-btn" id="btn-view-front">Plano anterior</button>
+        <button class="ctrl-btn" id="btn-view-inlet">Estrecho superior</button>
+      </div>
+      <div class="row">
+        <label for="compare-sep">Separación F / M</label>
+        <input type="range" id="compare-sep" min="0.4" max="2.2" step="0.05" value="1.15" />
+        <span class="mono-val" id="compare-sep-val">1.15x</span>
+      </div>
+    </div>
+
+    <div class="sec" id="birth-controls-sec">
+      <div class="sec-title">Simulación Obstétrica</div>
+      <div class="btn-grid">
+        <button class="ctrl-btn primary" id="btn-play-birth">▶ Simular parto</button>
+        <button class="ctrl-btn" id="btn-reset-birth">Reiniciar reposo</button>
+      </div>
+      <div class="row">
+        <label for="birth-progress">Avance del parto</label>
+        <input type="range" id="birth-progress" min="0" max="100" step="1" value="0" />
+        <span class="mono-val" id="birth-progress-val">0%</span>
+      </div>
+      <div class="row">
+        <label for="relaxin-factor">Laxitud ligamentosa</label>
+        <input type="range" id="relaxin-factor" min="0.5" max="1.8" step="0.1" value="1.0" />
+        <span class="mono-val" id="relaxin-val">1.0x</span>
+      </div>
+      <div class="row">
+        <label for="show-fetal-head">Esfera cefálica guía</label>
+        <input type="checkbox" id="show-fetal-head" checked />
+      </div>
+    </div>
+
+    <div class="sec">
+      <div class="sec-title">Visualización y Corte</div>
+      <div class="row">
+        <label for="show-labels">Etiquetas óseas 3D</label>
+        <input type="checkbox" id="show-labels" checked />
+      </div>
+      <div class="row">
+        <label for="render-mode">Modo de estudio</label>
+        <select id="render-mode">
+          <option value="clinical">Clínico de laboratorio</option>
+          <option value="stress">Mapa de carga / tensión</option>
+          <option value="wireframe">Malla / Wireframe</option>
+        </select>
+      </div>
+      <div class="row">
+        <label for="opacity-range">Opacidad ósea</label>
+        <input type="range" id="opacity-range" min="0.15" max="1.0" step="0.05" value="0.96" />
+        <span class="mono-val" id="opacity-val">0.96</span>
+      </div>
+      <div class="row">
+        <label for="slice-y">Corte axial (plano Y)</label>
+        <input type="range" id="slice-y" min="-1" max="1" step="0.01" value="1" />
+        <span class="mono-val" id="slice-y-val">1.00</span>
+      </div>
+    </div>
+
+    <div class="sec">
+      <div class="sec-title">Estructuras Óseas</div>
+      <div id="parts-list"></div>
+    </div>
+
+    <div id="lab-log">Inicializando laboratorio...</div>
+  </div>
+
+  <div id="right-panel" class="panel">
+    <div class="sec">
+      <div class="sec-title">Dimorfismo Sexual</div>
+      <div class="kv-box" id="dimorphism-summary">
+        <span class="status-pill">REFERENCIA MORFOLÓGICA</span><br>
+        Alterna entre <strong>Femenina</strong>, <strong>Masculina</strong> o <strong>Comparativa F vs M</strong> y activa <strong>Resaltar dimorfismo</strong>.
+      </div>
+      <table class="metric-table">
+        <thead>
+          <tr><th>Parámetro</th><th>Femenina</th><th>Masculina</th></tr>
+        </thead>
+        <tbody>
+          <tr><td>Ángulo subpúbico</td><td class="num">90°–100°</td><td class="num">50°–60°</td></tr>
+          <tr><td>Estrecho superior</td><td class="num">Oval / redondo</td><td class="num">Estrecho</td></tr>
+          <tr><td>Alas ilíacas</td><td class="num">Más abiertas</td><td class="num">Más altas</td></tr>
+          <tr><td>Espinas ciáticas</td><td class="num">Menor proyección</td><td class="num">Mayor converg.</td></tr>
+        </tbody>
+      </table>
+    </div>
+
+    <div class="sec" id="birth-readout-sec">
+      <div class="sec-title">Estado Obstétrico / Parto</div>
+      <div class="kv-box" id="birth-readout">
+        <span class="status-pill" id="phase-pill">REPOSO BASAL</span><br>
+        <strong>Separación sínfisis:</strong> +0.0 mm<br>
+        <strong>Nutación sacra:</strong> 0.0°<br>
+        <strong>Conjugado estim.:</strong> 11.00 cm
+      </div>
+    </div>
+
+ 
+  <script type="module">
+    import * as THREE from 'three';
+    import { OrbitControls } from 'three/addons/controls/OrbitControls.js';
+    import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
+
+    const URL_FEMALE = './VH_F_Pelvis.glb';
+    const URL_MALE = './VH_M_Pelvis.glb';
+
+    const ANATOMY_MAP = {
+      sacrum: {
+        base: 'Sacro',
+        tipo: 'Hueso axial fusionado',
+        rolF: 'Contranutación inicial para abrir estrecho superior y nutación en expulsivo.',
+        rolM: 'Sacro más largo, estrecho y curvado con menor apertura pélvica inferior.'
+      },
+      coccyx: {
+        base: 'Cóccix',
+        tipo: 'Hueso terminal',
+        rolF: 'Retropulsión en expulsivo ampliando la salida pélvica.',
+        rolM: 'Articulación menos permisiva al desplazamiento posterior.'
+      },
+      ilium: {
+        base: 'Ilion',
+        tipo: 'Hueso coxal',
+        rolF: 'Alas ilíacas más abiertas y horizontales.',
+        rolM: 'Alas ilíacas más altas y verticales.'
+      },
+      ischium: {
+        base: 'Isquion',
+        tipo: 'Hueso coxal',
+        rolF: 'Mayor distancia biisquiática y espinas menos prominentes.',
+        rolM: 'Tuberosidades más próximas y espinas más convergentes.'
+      },
+      pubis: {
+        base: 'Pubis',
+        tipo: 'Hueso coxal',
+        rolF: 'Ramas abiertas formando ángulo subpúbico amplio.',
+        rolM: 'Ramas convergentes en ángulo subpúbico agudo.'
+      }
+    };
+
+    function parseBoneInfo(rawName, sex) {
+      const low = (rawName || '').toLowerCase();
+      let key = 'pubis';
+      if (low.includes('sacrum')) key = 'sacrum';
+      else if (low.includes('coccyx')) key = 'coccyx';
+      else if (low.includes('ilium')) key = 'ilium';
+      else if (low.includes('ischium')) key = 'ischium';
+      else if (low.includes('pubis')) key = 'pubis';
+
+      const info = ANATOMY_MAP[key];
+      let nombre = info.base;
+      if (low.includes('trabecular')) nombre += ' (Trabecular)';
+      if (low.endsWith('_l')) nombre += ' Izq.';
+      else if (low.endsWith('_r')) nombre += ' Der.';
+
+      const lado = low.endsWith('_l') ? 'Izquierdo' : low.endsWith('_r') ? 'Derecho' : 'Central';
+      const tejido = low.includes('trabecular') ? 'Hueso trabecular' : 'Hueso compacto';
+      const rol = sex === 'female' ? info.rolF : info.rolM;
+      return { key, nombre, lado, tejido, rol };
+    }
+
+    const container = document.getElementById('canvas-wrap');
+    const labelsLayer = document.getElementById('labels-layer');
+    const scene = new THREE.Scene();
+    scene.background = new THREE.Color('#0e141b');
+
+    const camera = new THREE.PerspectiveCamera(42, window.innerWidth / window.innerHeight, 0.0001, 1000);
+    const renderer = new THREE.WebGLRenderer({ antialias: true });
+    renderer.setSize(window.innerWidth, window.innerHeight);
+    renderer.setPixelRatio(Math.min(window.devicePixelRatio, 2));
+    renderer.outputColorSpace = THREE.SRGBColorSpace;
+    renderer.localClippingEnabled = true;
+    container.appendChild(renderer.domElement);
+
+    const controls = new OrbitControls(camera, renderer.domElement);
+    controls.enableDamping = true;
+
+    scene.add(new THREE.AmbientLight(0xdbeafe, 0.85));
+    const keyLight = new THREE.DirectionalLight(0xf8fafc, 1.65);
+    keyLight.position.set(1.5, 2.6, 2.2);
+    scene.add(keyLight);
+
+    const rimLight = new THREE.DirectionalLight(0x38bdf8, 0.8);
+    rimLight.position.set(-2.2, -1.2, -1.6);
+    scene.add(rimLight);
+
+    const clipPlane = new THREE.Plane(new THREE.Vector3(0, -1, 0), 1e6);
+
+    const fetalGroup = new THREE.Group();
+    const fetalMesh = new THREE.Mesh(
+      new THREE.SphereGeometry(1, 32, 24),
+      new THREE.MeshStandardMaterial({
+        color: 0x2dd4bf,
+        roughness: 0.35,
+        transparent: true,
+        opacity: 0.48
+      })
+    );
+    fetalGroup.add(fetalMesh);
+    scene.add(fetalGroup);
+
+    const subjects = {
+      female: {
+        root: null, meshes: [], center: new THREE.Vector3(), size: new THREE.Vector3(0.24, 0.2, 0.2),
+        loaded: false, error: null, colorBase: new THREE.Color(0xd8e2ec), tintSex: new THREE.Color(0xf472b6)
+      },
+      male: {
+        root: null, meshes: [], center: new THREE.Vector3(), size: new THREE.Vector3(0.24, 0.2, 0.2),
+        loaded: false, error: null, colorBase: new THREE.Color(0xcbd5e1), tintSex: new THREE.Color(0x60a5fa)
+      }
+    };
+
+    const labelItems = [];
+    let viewMode = 'female'; // 'female' | 'male' | 'compare'
+    let highlightDimorphism = false;
+    let selectedMesh = null;
+    let soloTarget = null;
+    let isPlayingBirth = false;
+    let birthProgressFloat = 0;
+
+    const logEl = document.getElementById('lab-log');
+    const partsListEl = document.getElementById('parts-list');
+    const inspectorBoxEl = document.getElementById('inspector-box');
+    const birthReadoutEl = document.getElementById('birth-readout');
+    const dimorphismSummaryEl = document.getElementById('dimorphism-summary');
+    const birthControlsSec = document.getElementById('birth-controls-sec');
+    const birthReadoutSec = document.getElementById('birth-readout-sec');
+    const progressInput = document.getElementById('birth-progress');
+    const relaxinInput = document.getElementById('relaxin-factor');
+    const playBtn = document.getElementById('btn-play-birth');
+
+    function stopBirthAnimation() {
+      isPlayingBirth = false;
+      playBtn.textContent = '▶ Simular parto';
+    }
+
+    function updateStatusLog() {
+      const fTxt = subjects.female.loaded ? `VH_F OK (${subjects.female.meshes.length})` : `VH_F: ${subjects.female.error || 'cargando...'}`;
+      const mTxt = subjects.male.loaded ? `VH_M OK (${subjects.male.meshes.length})` : `VH_M: ${subjects.male.error || 'cargando...'}`;
+      logEl.textContent = `${fTxt} | ${mTxt}`;
+      const hasErr = (!subjects.female.loaded && subjects.female.error) || (!subjects.male.loaded && subjects.male.error);
+      logEl.classList.toggle('error', Boolean(hasErr));
+    }
+
+    function getActiveSubjects() {
+      if (viewMode === 'female') return subjects.female.loaded ? [subjects.female] : [];
+      if (viewMode === 'male') return subjects.male.loaded ? [subjects.male] : [];
+      return [subjects.female, subjects.male].filter(s => s.loaded);
+    }
+
+    function computeSceneBounds() {
+      const box = new THREE.Box3();
+      for (const sub of getActiveSubjects()) {
+        if (sub.root) box.expandByObject(sub.root);
+      }
+      if (box.isEmpty()) return { center: new THREE.Vector3(), size: new THREE.Vector3(0.25, 0.2, 0.2) };
+      const center = new THREE.Vector3();
+      const size = new THREE.Vector3();
+      box.getCenter(center);
+      box.getSize(size);
+      return { center, size };
+    }
+
+    function fitCamera(dir = new THREE.Vector3(0.25, 0.22, 1.0).normalize()) {
+      const { center, size } = computeSceneBounds();
+      const singleRef = subjects.female.loaded ? subjects.female.size : (subjects.male.loaded ? subjects.male.size : size);
+      const singleMax = Math.max(singleRef.x, singleRef.y, singleRef.z) || 0.25;
+
+      // En modo comparativa usamos una distancia proporcional a la altura/profundidad de una pelvis para que se vean grandes
+      const dist = viewMode === 'compare' ? singleMax * 2.35 : singleMax * 1.75;
+
+      camera.near = Math.max(1e-5, dist / 500);
+      camera.far = Math.max(100, dist * 50);
+      camera.updateProjectionMatrix();
+      camera.position.copy(center).addScaledVector(dir, dist);
+      controls.target.copy(center);
+      controls.update();
+    }
+
+    function registerLoadedGltf(gltf, sexKey) {
+      const sub = subjects[sexKey];
+      if (sub.root) scene.remove(sub.root);
+
+      for (let i = labelItems.length - 1; i >= 0; i--) {
+        if (labelItems[i].subject === sub) {
+          labelItems[i].el.remove();
+          labelItems.splice(i, 1);
+        }
+      }
+
+      sub.root = gltf.scene;
+      sub.meshes = [];
+      sub.error = null;
+
+      const rawBox = new THREE.Box3().setFromObject(sub.root);
+      rawBox.getCenter(sub.center);
+      rawBox.getSize(sub.size);
+
+      sub.root.traverse((obj) => {
+        if (obj.isMesh) {
+          obj.material = new THREE.MeshStandardMaterial({
+            color: sub.colorBase.clone(),
+            roughness: 0.34,
+            metalness: 0.04,
+            side: THREE.DoubleSide
+          });
+          obj.userData.basePos = obj.position.clone();
+          obj.userData.baseQuat = obj.quaternion.clone();
+          const mBox = new THREE.Box3().setFromObject(obj);
+          obj.userData.localCenter = mBox.getCenter(new THREE.Vector3());
+          obj.userData.boneInfo = parseBoneInfo(obj.name, sexKey);
+          sub.meshes.push(obj);
+
+          if (!obj.name.toLowerCase().includes('trabecular')) {
+            const el = document.createElement('div');
+            el.className = 'bone-label';
+            el.textContent = obj.userData.boneInfo.nombre;
+            labelsLayer.appendChild(el);
+            labelItems.push({ mesh: obj, el, subject: sub });
+          }
+        }
+      });
+
+      scene.add(sub.root);
+      sub.loaded = true;
+      updateStatusLog();
+      rebuildPartList();
+      applyModelLayoutAndSim();
+
+      if (viewMode === sexKey || viewMode === 'compare') {
+        fitCamera();
+      }
+    }
+
+    function loadFromUrl(url, sexKey) {
+      const loader = new GLTFLoader();
+      loader.load(
+        url,
+        (gltf) => registerLoadedGltf(gltf, sexKey),
+        undefined,
+        () => {
+          subjects[sexKey].loaded = false;
+          subjects[sexKey].error = window.location.protocol === 'file:'
+            ? 'bloqueado por file:// (usa servidor local)'
+            : `no encontrado (${url})`;
+          updateStatusLog();
+        }
+      );
+    }
+
+    document.getElementById('manual-files').addEventListener('change', (e) => {
+      const loader = new GLTFLoader();
+      for (const file of e.target.files) {
+        const lower = file.name.toLowerCase();
+        const sexKey = lower.includes('_m_') || lower.includes('male') ? 'male' : 'female';
+        const reader = new FileReader();
+        reader.onload = (ev) => {
+          loader.parse(ev.target.result, '', (gltf) => registerLoadedGltf(gltf, sexKey));
+        };
+        reader.readAsArrayBuffer(file);
+      }
+    });
+
+    function applyModelLayoutAndSim() {
+      const isMaleOnly = viewMode === 'male';
+      birthControlsSec.classList.toggle('hidden', isMaleOnly);
+      birthReadoutSec.classList.toggle('hidden', isMaleOnly);
+
+      if (isMaleOnly && isPlayingBirth) {
+        stopBirthAnimation();
+      }
+
+      const sepFactor = parseFloat(document.getElementById('compare-sep').value);
+      const t = isMaleOnly ? 0 : (birthProgressFloat / 100);
+      const relaxin = parseFloat(relaxinInput.value);
+      const mode = document.getElementById('render-mode').value;
+      const opacity = parseFloat(document.getElementById('opacity-range').value);
+      const sliceNorm = parseFloat(document.getElementById('slice-y').value);
+
+      if (subjects.female.root) {
+        subjects.female.root.visible = (viewMode === 'female' || viewMode === 'compare') && subjects.female.loaded;
+      }
+      if (subjects.male.root) {
+        subjects.male.root.visible = (viewMode === 'male' || viewMode === 'compare') && subjects.male.loaded;
+      }
+
+      const refWidth = subjects.female.loaded ? subjects.female.size.x : (subjects.male.loaded ? subjects.male.size.x : 0.24);
+      const offsetX = viewMode === 'compare' ? refWidth * 0.56 * sepFactor : 0;
+
+      if (subjects.female.root) subjects.female.root.position.set(viewMode === 'compare' ? -offsetX : 0, 0, 0);
+      if (subjects.male.root) subjects.male.root.position.set(viewMode === 'compare' ? offsetX : 0, 0, 0);
+
+      // Biomecánica del parto (solo aplicada al modelo femenino)
+      const symphysisFactor = Math.sin(Math.min(1, t * 1.15) * Math.PI * 0.5);
+      const nutationCurve = t < 0.4
+        ? -Math.sin((t / 0.4) * Math.PI) * 0.55
+        : Math.sin(((t - 0.4) / 0.6) * Math.PI * 0.5);
+      const coccyxPush = Math.pow(Math.max(0, (t - 0.45) / 0.55), 1.6);
+
+      for (const sexKey of ['female', 'male']) {
+        const sub = subjects[sexKey];
+        if (!sub.loaded) continue;
+
+        const effectiveT = sexKey === 'female' ? t : 0;
+        const eSym = sexKey === 'female' ? symphysisFactor : 0;
+        const eNut = sexKey === 'female' ? nutationCurve : 0;
+        const eCoc = sexKey === 'female' ? coccyxPush : 0;
+
+        const unit = sub.size.x || 0.24;
+        const lateralSpread = unit * 0.025 * eSym * relaxin;
+        const iliacFlare = 0.05 * eSym * relaxin;
+        const sacrumPitch = 0.095 * eNut * relaxin;
+        const coccyxPitch = 0.30 * eCoc * relaxin;
+
+        for (const mesh of sub.meshes) {
+          mesh.position.copy(mesh.userData.basePos);
+          mesh.quaternion.copy(mesh.userData.baseQuat);
+
+          if (effectiveT > 0) {
+            const info = mesh.userData.boneInfo;
+            const qDelta = new THREE.Quaternion();
+
+            if (info.key === 'sacrum') {
+              qDelta.setFromEuler(new THREE.Euler(sacrumPitch, 0, 0));
+              mesh.quaternion.multiply(qDelta);
+              mesh.position.z -= unit * 0.014 * Math.max(0, -eNut) * relaxin;
+            } else if (info.key === 'coccyx') {
+              qDelta.setFromEuler(new THREE.Euler(sacrumPitch + coccyxPitch, 0, 0));
+              mesh.quaternion.multiply(qDelta);
+              mesh.position.z -= unit * 0.032 * eCoc * relaxin;
+              mesh.position.y -= unit * 0.010 * eCoc * relaxin;
+            } else if (info.lado === 'Izquierdo' || info.lado === 'Derecho') {
+              const sign = Math.sign(mesh.userData.localCenter.x - sub.center.x) || (info.lado === 'Izquierdo' ? 1 : -1);
+              mesh.position.x += sign * lateralSpread;
+              qDelta.setFromEuler(new THREE.Euler(0, sign * iliacFlare * 0.5, -sign * iliacFlare));
+              mesh.quaternion.multiply(qDelta);
+            }
+          }
+        }
+      }
+
+      const { center: scCenter, size: scSize } = computeSceneBounds();
+      const minY = scCenter.y - scSize.y * 0.6;
+      const maxY = scCenter.y + scSize.y * 0.6;
+      clipPlane.constant = minY + ((sliceNorm + 1) * 0.5) * (maxY - minY);
+
+      for (const sexKey of ['female', 'male']) {
+        const sub = subjects[sexKey];
+        if (!sub.loaded) continue;
+
+        for (const mesh of sub.meshes) {
+          const mat = mesh.material;
+          const info = mesh.userData.boneInfo;
+          mat.clippingPlanes = sliceNorm < 0.999 ? [clipPlane] : [];
+          mat.transparent = opacity < 0.999;
+          mat.opacity = opacity;
+          mat.wireframe = mode === 'wireframe';
+
+          if (mode === 'stress') {
+            let stress = 0.25;
+            if (info.key === 'pubis') stress = 0.88;
+            else if (info.key === 'sacrum' || info.key === 'coccyx') stress = 0.75;
+            else if (info.key === 'ischium') stress = 0.65;
+            const val = Math.min(1, stress * (0.25 + (sexKey === 'female' ? t : 0.2) * 0.85 * relaxin));
+            mat.color.setHSL((1 - val) * 0.56, 0.85, 0.52);
+          } else if (highlightDimorphism) {
+            const isDimorphicZone = (info.key === 'pubis' || info.key === 'ischium' || info.key === 'ilium') && !mesh.name.toLowerCase().includes('trabecular');
+            if (isDimorphicZone) {
+              mat.color.copy(sexKey === 'female' ? new THREE.Color(0xf472b6) : new THREE.Color(0x38bdf8));
+            } else {
+              mat.color.copy(sub.colorBase).lerp(new THREE.Color(0x334155), 0.35);
+            }
+          } else {
+            mat.color.copy(sub.colorBase);
+            if (viewMode === 'compare') mat.color.lerp(sub.tintSex, 0.18);
+          }
+
+          mat.emissive.setHex(mesh === selectedMesh ? 0x0284c7 : 0x000000);
+          mat.needsUpdate = true;
+        }
+      }
+
+      // Cabeza fetal guía solo cuando no estamos en modo masculino exclusivo
+      const showFetal = document.getElementById('show-fetal-head').checked;
+      fetalGroup.visible = !isMaleOnly && showFetal && t > 0 && subjects.female.loaded;
+      if (fetalGroup.visible) {
+        const fSub = subjects.female;
+        const u = fSub.size.x || 0.24;
+        const r = u * 0.168;
+        fetalMesh.scale.set(r * 0.86, r * 0.94, r * 1.06);
+        const rootOffsetX = fSub.root ? fSub.root.position.x : 0;
+        fetalGroup.position.set(
+          fSub.center.x + rootOffsetX,
+          fSub.center.y + fSub.size.y * (0.40 - t * 0.86),
+          fSub.center.z + fSub.size.z * (-0.12 + Math.pow(t, 1.45) * 0.44)
+        );
+      }
+
+      const pctDisplay = Math.round(t * 100);
+      const symMm = (5.8 * symphysisFactor * relaxin).toFixed(1);
+      const sacDeg = (((0.095 * nutationCurve * relaxin) * 180) / Math.PI).toFixed(1);
+      const conjCm = (11.0 + 0.55 * Math.max(0, -nutationCurve) * relaxin).toFixed(2);
+
+      birthReadoutEl.innerHTML = `
+        <span class="status-pill">OBSTÉTRICA · ${pctDisplay}%</span><br>
+        <strong>Separación sínfisis:</strong> +${symMm} mm<br>
+        <strong>Nutación sacra:</strong> ${sacDeg}°<br>
+        <strong>Conjugado estim.:</strong> ${conjCm} cm
+      `;
+
+      if (highlightDimorphism) {
+        dimorphismSummaryEl.innerHTML = `
+          <span class="status-pill">DIMORFISMO RESALTADO</span><br>
+          <strong style="color:#f472b6">Rosa</strong>: rasgos femeninos · <strong style="color:#38bdf8">Cian</strong>: rasgos masculinos.
+        `;
+      }
+    }
+
+    function rebuildPartList() {
+      partsListEl.innerHTML = '';
+      for (const sub of getActiveSubjects()) {
+        const sexTag = sub === subjects.female ? 'F' : 'M';
+        const dotColor = sub === subjects.female ? '#f472b6' : '#60a5fa';
+        for (const mesh of sub.meshes) {
+          const info = mesh.userData.boneInfo;
+          const row = document.createElement('div');
+          row.className = 'part-item' + (mesh === selectedMesh ? ' selected' : '');
+
+          const left = document.createElement('div');
+          left.className = 'part-left';
+
+          const dot = document.createElement('span');
+          dot.className = 'sex-dot';
+          dot.style.background = dotColor;
+
+          const chk = document.createElement('input');
+          chk.type = 'checkbox';
+          chk.checked = mesh.visible;
+          chk.addEventListener('change', (e) => {
+            e.stopPropagation();
+            soloTarget = null;
+            mesh.visible = chk.checked;
+          });
+
+          const txt = document.createElement('span');
+          txt.textContent = viewMode === 'compare' ? `[${sexTag}] ${info.nombre}` : info.nombre;
+          left.appendChild(dot);
+          left.appendChild(chk);
+          left.appendChild(txt);
+
+          left.addEventListener('click', () => {
+            selectedMesh = mesh;
+            updateInspector(mesh, sub === subjects.female ? 'female' : 'male');
+            rebuildPartList();
+            applyModelLayoutAndSim();
+          });
+
+          const soloBtn = document.createElement('button');
+          soloBtn.className = 'ctrl-btn solo-btn';
+          soloBtn.textContent = soloTarget === mesh ? 'Todo' : 'Solo';
+          soloBtn.addEventListener('click', (e) => {
+            e.stopPropagation();
+            const activeSubs = getActiveSubjects();
+            if (soloTarget === mesh) {
+              soloTarget = null;
+              for (const s of activeSubs) s.meshes.forEach(m => m.visible = true);
+            } else {
+              soloTarget = mesh;
+              for (const s of activeSubs) s.meshes.forEach(m => m.visible = (m === mesh));
+            }
+            rebuildPartList();
+          });
+
+          row.appendChild(left);
+          row.appendChild(soloBtn);
+          partsListEl.appendChild(row);
+        }
+      }
+    }
+
+    function updateInspector(mesh, sex) {
+      const info = mesh.userData.boneInfo;
+      const vCount = mesh.geometry?.attributes?.position?.count || 0;
+      inspectorBoxEl.innerHTML = `
+        <span class="status-pill">${sex === 'female' ? 'PELVIS FEMENINA' : 'PELVIS MASCULINA'}</span><br>
+        <strong>Estructura:</strong> ${info.nombre}<br>
+        <strong>Nodo GLB:</strong> <code>${mesh.name}</code><br>
+        <strong>Clasificación:</strong> ${info.tipo} · ${info.lado}<br>
+        <strong>Tejido:</strong> ${info.tejido} (${vCount.toLocaleString()} vért.)<br>
+        <strong>Nota clínica:</strong> ${info.rol}
+      `;
+    }
+
+    function update3DLabels() {
+      const show = document.getElementById('show-labels').checked;
+      for (const item of labelItems) {
+        const subVisible = item.subject.root && item.subject.root.visible;
+        if (!show || !subVisible || !item.mesh.visible) {
+          item.el.style.opacity = '0';
+          continue;
+        }
+        const box = new THREE.Box3().setFromObject(item.mesh);
+        const anchor = box.getCenter(new THREE.Vector3());
+        const proj = anchor.project(camera);
+        if (proj.z > 1) {
+          item.el.style.opacity = '0';
+          continue;
+        }
+        item.el.style.left = `${(proj.x * 0.5 + 0.5) * window.innerWidth}px`;
+        item.el.style.top = `${(-proj.y * 0.5 + 0.5) * window.innerHeight}px`;
+        item.el.style.opacity = '1';
+        item.el.classList.toggle('male', item.subject === subjects.male);
+        item.el.classList.toggle('active', item.mesh === selectedMesh);
+      }
+    }
+
+    loadFromUrl(URL_FEMALE, 'female');
+    loadFromUrl(URL_MALE, 'male');
+
+    const raycaster = new THREE.Raycaster();
+    const pointer = new THREE.Vector2();
+    let downPos = { x: 0, y: 0 };
+
+    renderer.domElement.addEventListener('pointerdown', (e) => { downPos = { x: e.clientX, y: e.clientY }; });
+    renderer.domElement.addEventListener('pointerup', (e) => {
+      if (Math.hypot(e.clientX - downPos.x, e.clientY - downPos.y) > 4) return;
+      const rect = renderer.domElement.getBoundingClientRect();
+      pointer.x = ((e.clientX - rect.left) / rect.width) * 2 - 1;
+      pointer.y = -((e.clientY - rect.top) / rect.height) * 2 + 1;
+      raycaster.setFromCamera(pointer, camera);
+
+      const candidates = [];
+      for (const sub of getActiveSubjects()) {
+        for (const m of sub.meshes) if (m.visible) candidates.push(m);
+      }
+      const hits = raycaster.intersectObjects(candidates, false);
+      if (hits.length > 0) {
+        selectedMesh = hits[0].object;
+        const sex = subjects.male.meshes.includes(selectedMesh) ? 'male' : 'female';
+        updateInspector(selectedMesh, sex);
+        rebuildPartList();
+        applyModelLayoutAndSim();
+      }
+    });
+
+    document.querySelectorAll('.seg-btn[data-model-mode]').forEach((btn) => {
+      btn.addEventListener('click', () => {
+        document.querySelectorAll('.seg-btn[data-model-mode]').forEach(b => b.classList.remove('active'));
+        btn.classList.add('active');
+        viewMode = btn.dataset.modelMode;
+        soloTarget = null;
+        rebuildPartList();
+        applyModelLayoutAndSim();
+        fitCamera();
+      });
+    });
+
+    const dimBtn = document.getElementById('btn-dimorphism');
+    dimBtn.addEventListener('click', () => {
+      highlightDimorphism = !highlightDimorphism;
+      dimBtn.textContent = `Resaltar dimorfismo: ${highlightDimorphism ? 'ON' : 'OFF'}`;
+      applyModelLayoutAndSim();
+    });
+
+    progressInput.addEventListener('input', () => {
+      birthProgressFloat = parseFloat(progressInput.value);
+      document.getElementById('birth-progress-val').textContent = `${Math.round(birthProgressFloat)}%`;
+      applyModelLayoutAndSim();
+    });
+
+    relaxinInput.addEventListener('input', () => {
+      document.getElementById('relaxin-val').textContent = `${parseFloat(relaxinInput.value).toFixed(1)}x`;
+      applyModelLayoutAndSim();
+    });
+
+    document.getElementById('compare-sep').addEventListener('input', (e) => {
+      document.getElementById('compare-sep-val').textContent = `${parseFloat(e.target.value).toFixed(2)}x`;
+      applyModelLayoutAndSim();
+    });
+
+    document.getElementById('show-fetal-head').addEventListener('change', applyModelLayoutAndSim);
+
+    playBtn.addEventListener('click', () => {
+      if (viewMode === 'male') return;
+      isPlayingBirth = !isPlayingBirth;
+      if (isPlayingBirth && birthProgressFloat >= 99.5) {
+        birthProgressFloat = 0;
+        progressInput.value = '0';
+        document.getElementById('birth-progress-val').textContent = '0%';
+      }
+      playBtn.textContent = isPlayingBirth ? '⏸ Pausar parto' : '▶ Simular parto';
+      applyModelLayoutAndSim();
+    });
+
+    document.getElementById('btn-reset-birth').addEventListener('click', () => {
+      stopBirthAnimation();
+      birthProgressFloat = 0;
+      progressInput.value = '0';
+      document.getElementById('birth-progress-val').textContent = '0%';
+      applyModelLayoutAndSim();
+    });
+
+    for (const id of ['render-mode', 'opacity-range', 'slice-y']) {
+      document.getElementById(id).addEventListener('input', () => {
+        document.getElementById('opacity-val').textContent = parseFloat(document.getElementById('opacity-range').value).toFixed(2);
+        document.getElementById('slice-y-val').textContent = parseFloat(document.getElementById('slice-y').value).toFixed(2);
+        applyModelLayoutAndSim();
+      });
+    }
+
+    document.getElementById('btn-reset-cam').addEventListener('click', () => fitCamera());
+    document.getElementById('btn-view-front').addEventListener('click', () => fitCamera(new THREE.Vector3(0, 0, 1)));
+    document.getElementById('btn-view-inlet').addEventListener('click', () => fitCamera(new THREE.Vector3(0, 0.95, 0.32).normalize()));
+    document.getElementById('btn-show-all').addEventListener('click', () => {
+      soloTarget = null;
+      for (const sub of getActiveSubjects()) sub.meshes.forEach(m => m.visible = true);
+      rebuildPartList();
+    });
+
+    window.addEventListener('resize', () => {
+      camera.aspect = window.innerWidth / window.innerHeight;
+      camera.updateProjectionMatrix();
+      renderer.setSize(window.innerWidth, window.innerHeight);
+    });
+
+    let lastTime = performance.now();
+    function animate(now) {
+      requestAnimationFrame(animate);
+      const dt = Math.min(0.1, (now - lastTime) / 1000);
+      lastTime = now;
+
+      if (isPlayingBirth && viewMode !== 'male') {
+        birthProgressFloat += dt * 18;
+        if (birthProgressFloat >= 100) {
+          birthProgressFloat = 100;
+          stopBirthAnimation();
+        }
+        const rounded = Math.round(birthProgressFloat);
+        progressInput.value = String(rounded);
+        document.getElementById('birth-progress-val').textContent = `${rounded}%`;
+        applyModelLayoutAndSim();
+      }
+
+      controls.update();
+      renderer.render(scene, camera);
+      update3DLabels();
+    }
+    animate(performance.now());
+  </script>
+</body>
+</html>
